@@ -779,8 +779,9 @@ class DFlashSpeculator(DraftModelSpeculator):
             for groups in self.attn_groups:
                 for group in groups_with_metadata_builders(groups):
                     builder = group.get_metadata_builder()
-                    if hasattr(builder, "set_draft_replay_start"):
-                        builder.set_draft_replay_start(
+                    set_replay_start = getattr(builder, "set_draft_replay_start", None)
+                    if callable(set_replay_start):
+                        set_replay_start(
                             draft_replay_start, num_reqs, batch_desc.num_reqs
                         )
             self._map_kernel_block_tables()

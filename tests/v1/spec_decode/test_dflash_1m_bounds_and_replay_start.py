@@ -173,8 +173,9 @@ def test_block_tables_overwrite_shrink_and_gather_high_water_cpu(monkeypatch):
     tables.num_kv_cache_groups = 2
     tables.has_sliding_window_groups = False
     tables.redirect_writes_to_null_block = False
-    tables.block_tables = [_FakeStagedTable((max_num_reqs, m)) for m in max_num_blocks]
-    tables.input_block_tables = [torch.zeros_like(b.gpu) for b in tables.block_tables]
+    fake_tables = [_FakeStagedTable((max_num_reqs, m)) for m in max_num_blocks]
+    tables.block_tables = fake_tables
+    tables.input_block_tables = [torch.zeros_like(b.gpu) for b in fake_tables]
     tables._input_row_num_blocks = torch.zeros(
         (2, max_num_reqs), dtype=torch.int32, device="cpu"
     )
@@ -193,31 +194,31 @@ def test_block_tables_overwrite_shrink_and_gather_high_water_cpu(monkeypatch):
     tables.append_block_ids(
         0, (list(range(1, 11)), list(range(101, 111))), overwrite=True
     )
-    assert len(tables.block_tables[0].staged) == 1
-    tables.block_tables[0].staged.clear()
-    tables.block_tables[1].staged.clear()
+    assert len(fake_tables[0].staged) == 1
+    fake_tables[0].staged.clear()
+    fake_tables[1].staged.clear()
 
     tables.append_block_ids(0, ([50, 51, 52], [60, 61]), overwrite=True)
     # Second write zeroes [3, 10) for group 0 and [2, 10) for group 1.
-    assert tables.block_tables[0].staged == [
+    assert fake_tables[0].staged == [
         (0, 0, [50, 51, 52]),
         (0, 3, [0] * 7),
     ]
-    assert tables.block_tables[1].staged == [
+    assert fake_tables[1].staged == [
         (0, 0, [60, 61]),
         (0, 2, [0] * 8),
     ]
-    assert tables.block_tables[0].gpu[0, :3].tolist() == [50, 51, 52]
-    assert tables.block_tables[0].gpu[0, 3:].count_nonzero().item() == 0
-    assert tables.block_tables[1].gpu[0, :2].tolist() == [60, 61]
-    assert tables.block_tables[1].gpu[0, 2:].count_nonzero().item() == 0
+    assert fake_tables[0].gpu[0, :3].tolist() == [50, 51, 52]
+    assert fake_tables[0].gpu[0, 3:].count_nonzero().item() == 0
+    assert fake_tables[1].gpu[0, :2].tolist() == [60, 61]
+    assert fake_tables[1].gpu[0, 2:].count_nonzero().item() == 0
 
     # Growing overwrite stages only a single write (no zero tail needed).
-    tables.block_tables[0].staged.clear()
-    tables.block_tables[1].staged.clear()
+    fake_tables[0].staged.clear()
+    fake_tables[1].staged.clear()
     tables.append_block_ids(0, ([70, 71, 72, 73], [80, 81]), overwrite=True)
-    assert len(tables.block_tables[0].staged) == 1
-    assert len(tables.block_tables[1].staged) == 1
+    assert len(fake_tables[0].staged) == 1
+    assert len(fake_tables[1].staged) == 1
 
     # 2. Verify gather_block_tables passes TRACK_PREV_NUM_BLOCKS & high-water buf.
     calls: list[dict] = []
